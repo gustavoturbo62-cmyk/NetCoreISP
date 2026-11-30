@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
-import { AppError, asyncHandler, sendSuccess } from '../../utils/http.js';
+import { AppError, asyncHandler, getParam, sendSuccess } from '../../utils/http.js';
 
 const portalRouter = Router();
 
@@ -35,6 +35,88 @@ portalRouter.get(
       take: 12,
     });
     sendSuccess(res, { plans });
+  }),
+);
+
+portalRouter.get(
+  '/customer/:code',
+  asyncHandler(async (req, res) => {
+    const code = getParam(req.params.code, 'code').trim().toUpperCase();
+
+    const customer = await prisma.customer.findFirst({
+      where: { code, isActive: true },
+      select: {
+        id: true,
+        code: true,
+        fullName: true,
+        documentType: true,
+        documentNumber: true,
+        phone: true,
+        address: true,
+        createdAt: true,
+        tenant: {
+          select: {
+            name: true,
+            slug: true,
+          },
+        },
+        services: {
+          select: {
+            id: true,
+            status: true,
+            assignedIp: true,
+            billingDay: true,
+            installedAt: true,
+            internetPlan: {
+              select: {
+                code: true,
+                name: true,
+                downloadMbps: true,
+                uploadMbps: true,
+                priceCents: true,
+                currency: true,
+              },
+            },
+            routerNode: {
+              select: {
+                name: true,
+                zone: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+        invoices: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            dueDate: true,
+            totalCents: true,
+            paidCents: true,
+            status: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+        },
+        tickets: {
+          select: {
+            id: true,
+            ticketNumber: true,
+            subject: true,
+            status: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        },
+      },
+    });
+
+    if (!customer) {
+      throw new AppError(404, 'CUSTOMER_NOT_FOUND', `No se encontró la ficha del cliente ${code}`);
+    }
+
+    sendSuccess(res, { customer });
   }),
 );
 

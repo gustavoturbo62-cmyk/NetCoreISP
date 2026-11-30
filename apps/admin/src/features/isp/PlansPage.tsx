@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { GlobalDataTable, type DataTableColumn } from '../../components/ui/GlobalDataTable';
 import { OffCanvas } from '../../components/ui/OffCanvas';
 import { apiRequest } from '../../lib/api';
@@ -15,6 +15,7 @@ interface PlanItem {
   priceCents: number;
   currency: string;
   mikrotikProfile: string | null;
+  isPublic: boolean;
   _count: { services: number };
 }
 
@@ -25,6 +26,7 @@ export function PlansPage() {
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -32,6 +34,7 @@ export function PlansPage() {
   const [uploadMbps, setUploadMbps] = useState('100');
   const [priceUsd, setPriceUsd] = useState('25');
   const [mikrotikProfile, setMikrotikProfile] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -49,28 +52,61 @@ export function PlansPage() {
     void loadPlans();
   }, [loadPlans]);
 
-  const handleCreate = async (e: FormEvent) => {
+  const openCreate = () => {
+    setEditingId(null);
+    setCode('');
+    setName('');
+    setDownloadMbps('100');
+    setUploadMbps('100');
+    setPriceUsd('25');
+    setMikrotikProfile('');
+    setIsPublic(true);
+    setShowForm(true);
+  };
+
+  const openEdit = (p: PlanItem) => {
+    setEditingId(p.id);
+    setCode(p.code);
+    setName(p.name);
+    setDownloadMbps(String(p.downloadMbps));
+    setUploadMbps(String(p.uploadMbps));
+    setPriceUsd((p.priceCents / 100).toFixed(2));
+    setMikrotikProfile(p.mikrotikProfile ?? '');
+    setIsPublic(p.isPublic);
+    setShowForm(true);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const payload = {
+      code,
+      name,
+      downloadMbps: Number(downloadMbps),
+      uploadMbps: Number(uploadMbps),
+      priceCents: Math.round(Number(priceUsd) * 100),
+      mikrotikProfile: mikrotikProfile || null,
+      isPublic,
+    };
+
     try {
-      await apiRequest('/admin/api/v1/isp/plans', {
-        method: 'POST',
-        body: JSON.stringify({
-          code,
-          name,
-          downloadMbps: Number(downloadMbps),
-          uploadMbps: Number(uploadMbps),
-          priceCents: Math.round(Number(priceUsd) * 100),
-          mikrotikProfile: mikrotikProfile || undefined,
-        }),
-      });
-      toast.success('Plan creado', `${name} disponible para clientes y portal.`);
-      setCode('');
-      setName('');
-      setMikrotikProfile('');
+      if (editingId) {
+        await apiRequest(`/admin/api/v1/isp/plans/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Plan actualizado', `${name} se actualizó correctamente.`);
+      } else {
+        await apiRequest('/admin/api/v1/isp/plans', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Plan creado', `${name} disponible para clientes y portal.`);
+      }
       setShowForm(false);
+      setEditingId(null);
       await loadPlans();
     } catch (err) {
-      toast.error('Error creando plan', err instanceof Error ? err.message : 'Error');
+      toast.error('Error guardando plan', err instanceof Error ? err.message : 'Error');
     }
   };
 
@@ -127,17 +163,29 @@ export function PlansPage() {
     },
     {
       key: 'actions',
-      header: 'Acción',
+      header: 'Acciones',
       align: 'right',
       render: (p) => (
-        <button
-          type="button"
-          onClick={() => void handleDelete(p)}
-          className="p-1.5 rounded-lg border cursor-pointer"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-danger)' }}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => openEdit(p)}
+            className="p-1.5 rounded-lg border cursor-pointer"
+            style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
+            title="Editar plan"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDelete(p)}
+            className="p-1.5 rounded-lg border cursor-pointer"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-danger)' }}
+            title="Eliminar plan"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -154,7 +202,7 @@ export function PlansPage() {
       <OffCanvas
         open={showForm}
         onClose={() => setShowForm(false)}
-        title="Nuevo Plan de Internet"
+        title={editingId ? 'Editar Plan de Internet' : 'Nuevo Plan de Internet'}
         description="Define velocidades, tarifa mensual y perfil MikroTik."
         footer={
           <>
@@ -168,19 +216,19 @@ export function PlansPage() {
             </button>
             <button
               type="submit"
-              form="new-plan-form"
+              form="plan-form"
               className="px-4 py-2 text-xs font-medium rounded-lg cursor-pointer"
               style={{
                 backgroundColor: 'var(--brand-primary)',
                 color: 'var(--brand-primary-foreground)',
               }}
             >
-              Guardar plan
+              {editingId ? 'Guardar cambios' : 'Guardar plan'}
             </button>
           </>
         }
       >
-        <form id="new-plan-form" onSubmit={handleCreate} className="space-y-4">
+        <form id="plan-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium mb-1">Código del plan</label>
             <input
@@ -252,6 +300,14 @@ export function PlansPage() {
               style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
             />
           </div>
+          <label className="flex items-center gap-2 text-xs cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+            />
+            Mostrar este plan en el portal público (/)
+          </label>
         </form>
       </OffCanvas>
 
@@ -263,7 +319,7 @@ export function PlansPage() {
         toolbarExtra={
           <button
             type="button"
-            onClick={() => setShowForm((prev) => !prev)}
+            onClick={openCreate}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer"
             style={{
               backgroundColor: 'var(--brand-primary)',

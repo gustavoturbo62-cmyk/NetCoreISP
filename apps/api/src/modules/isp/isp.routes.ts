@@ -291,6 +291,38 @@ ispRouter.post(
   }),
 );
 
+ispRouter.put(
+  '/plans/:id',
+  requirePermission('isp.plans.write'),
+  asyncHandler(async (req, res) => {
+    const id = getParam(req.params.id);
+    const body = createPlanSchema.partial().parse(req.body);
+
+    const existing = await prisma.internetPlan.findFirst({
+      where: { id, tenantId: req.tenantId! },
+    });
+    if (!existing) throw new AppError(404, 'NOT_FOUND', 'Plan no encontrado');
+
+    const plan = await prisma.internetPlan.update({
+      where: { id: existing.id },
+      data: {
+        ...(body.code !== undefined ? { code: body.code } : {}),
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.downloadMbps !== undefined ? { downloadMbps: body.downloadMbps } : {}),
+        ...(body.uploadMbps !== undefined ? { uploadMbps: body.uploadMbps } : {}),
+        ...(body.priceCents !== undefined ? { priceCents: body.priceCents } : {}),
+        ...(body.currency !== undefined ? { currency: body.currency } : {}),
+        ...(body.mikrotikProfile !== undefined
+          ? { mikrotikProfile: body.mikrotikProfile || null }
+          : {}),
+        ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
+      },
+    });
+
+    sendSuccess(res, { plan });
+  }),
+);
+
 ispRouter.delete(
   '/plans/:id',
   requirePermission('isp.plans.delete'),
@@ -495,6 +527,88 @@ ispRouter.post(
     ]);
 
     sendSuccess(res, { serviceId: service.id, status: 'ACTIVE' });
+  }),
+);
+
+ispRouter.put(
+  '/customers/:id',
+  requirePermission('isp.customers.write'),
+  asyncHandler(async (req, res) => {
+    const id = getParam(req.params.id);
+    const body = createCustomerSchema.partial().parse(req.body);
+    const tenantId = req.tenantId!;
+
+    const existing = await prisma.customer.findFirst({
+      where: { id, tenantId },
+      include: { services: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+    if (!existing) throw new AppError(404, 'NOT_FOUND', 'Abonado no encontrado');
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.update({
+        where: { id: existing.id },
+        data: {
+          ...(body.fullName !== undefined ? { fullName: body.fullName } : {}),
+          ...(body.documentType !== undefined ? { documentType: body.documentType } : {}),
+          ...(body.documentNumber !== undefined ? { documentNumber: body.documentNumber } : {}),
+          ...(body.email !== undefined ? { email: body.email || null } : {}),
+          ...(body.phone !== undefined ? { phone: body.phone, whatsappPhone: body.phone } : {}),
+          ...(body.address !== undefined ? { address: body.address } : {}),
+        },
+      });
+
+      const primaryService = existing.services[0];
+      if (body.internetPlanId) {
+        if (primaryService) {
+          await tx.customerService.update({
+            where: { id: primaryService.id },
+            data: {
+              internetPlanId: body.internetPlanId,
+              routerNodeId: body.routerNodeId !== undefined ? body.routerNodeId || null : undefined,
+              assignedIp: body.assignedIp !== undefined ? body.assignedIp || null : undefined,
+              pppoeUsername:
+                body.pppoeUsername !== undefined ? body.pppoeUsername || null : undefined,
+              ...(body.billingDay !== undefined ? { billingDay: body.billingDay } : {}),
+            },
+          });
+        } else {
+          await tx.customerService.create({
+            data: {
+              tenantId,
+              customerId: existing.id,
+              internetPlanId: body.internetPlanId,
+              routerNodeId: body.routerNodeId || null,
+              assignedIp: body.assignedIp || null,
+              pppoeUsername: body.pppoeUsername || null,
+              billingDay: body.billingDay ?? 1,
+              status: 'ACTIVE',
+              installedAt: new Date(),
+            },
+          });
+        }
+      } else if (primaryService && (body.routerNodeId !== undefined || body.assignedIp !== undefined)) {
+        await tx.customerService.update({
+          where: { id: primaryService.id },
+          data: {
+            ...(body.routerNodeId !== undefined ? { routerNodeId: body.routerNodeId || null } : {}),
+            ...(body.assignedIp !== undefined ? { assignedIp: body.assignedIp || null } : {}),
+          },
+        });
+      }
+
+      return customer;
+    });
+
+    await recordAudit({
+      tenantId,
+      userId: req.auth!.sub,
+      action: 'isp.customer.updated',
+      entity: 'Customer',
+      entityId: updated.id,
+      ipAddress: req.ip,
+    });
+
+    sendSuccess(res, { customer: updated });
   }),
 );
 

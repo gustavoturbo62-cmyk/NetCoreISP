@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Power, PowerOff, Trash2 } from 'lucide-react';
+import { ExternalLink, Pencil, Plus, Power, PowerOff, Trash2 } from 'lucide-react';
 import { GlobalDataTable, type DataTableColumn } from '../../components/ui/GlobalDataTable';
 import { OffCanvas } from '../../components/ui/OffCanvas';
 import { apiRequest } from '../../lib/api';
@@ -17,14 +17,22 @@ interface CustomerItem {
     id: string;
     status: string;
     assignedIp: string | null;
-    internetPlan: { name: string; downloadMbps: number; uploadMbps: number };
-    routerNode: { name: string } | null;
+    internetPlan: { id: string; name: string; downloadMbps: number; uploadMbps: number };
+    routerNode: { id: string; name: string } | null;
   }[];
 }
 
 interface SimpleOption {
   id: string;
   name: string;
+}
+
+function getPublicFichaUrl(code: string): string {
+  const isLocalAdminPort = window.location.port === '5174';
+  const baseOrigin = isLocalAdminPort
+    ? `${window.location.protocol}//${window.location.hostname}:5173`
+    : window.location.origin;
+  return `${baseOrigin}/ficha/${encodeURIComponent(code)}`;
 }
 
 export function CustomersPage() {
@@ -37,6 +45,7 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
@@ -70,31 +79,62 @@ export function CustomersPage() {
     void loadAll();
   }, [loadAll]);
 
-  const handleCreate = async (e: FormEvent) => {
+  const openCreate = () => {
+    setEditingId(null);
+    setFullName('');
+    setDocumentNumber('');
+    setPhone('');
+    setAddress('');
+    setInternetPlanId('');
+    setRouterNodeId('');
+    setAssignedIp('');
+    setShowForm(true);
+  };
+
+  const openEdit = (c: CustomerItem) => {
+    const svc = c.services[0];
+    setEditingId(c.id);
+    setFullName(c.fullName);
+    setDocumentNumber(c.documentNumber);
+    setPhone(c.phone);
+    setAddress(c.address);
+    setInternetPlanId(svc?.internetPlan.id ?? '');
+    setRouterNodeId(svc?.routerNode?.id ?? '');
+    setAssignedIp(svc?.assignedIp ?? '');
+    setShowForm(true);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const payload = {
+      fullName,
+      documentNumber,
+      phone,
+      address,
+      internetPlanId: internetPlanId || undefined,
+      routerNodeId: routerNodeId || undefined,
+      assignedIp: assignedIp || undefined,
+    };
+
     try {
-      await apiRequest('/admin/api/v1/isp/customers', {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName,
-          documentNumber,
-          phone,
-          address,
-          internetPlanId: internetPlanId || undefined,
-          routerNodeId: routerNodeId || undefined,
-          assignedIp: assignedIp || undefined,
-        }),
-      });
-      toast.success('Abonado registrado', 'El cliente y su servicio quedaron activos.');
-      setFullName('');
-      setDocumentNumber('');
-      setPhone('');
-      setAddress('');
-      setAssignedIp('');
+      if (editingId) {
+        await apiRequest(`/admin/api/v1/isp/customers/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Abonado actualizado', 'Los datos y el servicio se guardaron correctamente.');
+      } else {
+        await apiRequest('/admin/api/v1/isp/customers', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Abonado registrado', 'El cliente y su servicio quedaron activos.');
+      }
       setShowForm(false);
+      setEditingId(null);
       await loadAll();
     } catch (err) {
-      toast.error('Error registrando abonado', err instanceof Error ? err.message : 'Error');
+      toast.error('Error guardando abonado', err instanceof Error ? err.message : 'Error');
     }
   };
 
@@ -194,6 +234,30 @@ export function CustomersPage() {
         const isOk = svc?.status === 'ACTIVE';
         return (
           <div className="inline-flex items-center gap-1.5">
+            <a
+              href={getPublicFichaUrl(c.code)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--bg-canvas)',
+                color: 'var(--text-primary)',
+              }}
+              title="Abrir ficha pública del cliente"
+            >
+              <ExternalLink className="h-3 w-3" />
+              Ficha
+            </a>
+            <button
+              type="button"
+              onClick={() => openEdit(c)}
+              className="p-1.5 rounded-lg border cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
+              title="Editar abonado y plan"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
             {svc && (
               <button
                 type="button"
@@ -213,6 +277,7 @@ export function CustomersPage() {
               onClick={() => void handleDelete(c)}
               className="p-1.5 rounded-lg border cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-danger)' }}
+              title="Eliminar abonado"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -227,15 +292,19 @@ export function CustomersPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Clientes y Abonados ISP</h1>
         <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          Administra abonados, contratos de velocidad, IPs asignadas y cortes/reconexiones.
+          Administra abonados, edita sus planes/routers, abre su ficha pública y gestiona cortes.
         </p>
       </div>
 
       <OffCanvas
         open={showForm}
         onClose={() => setShowForm(false)}
-        title="Nuevo Abonado ISP"
-        description="Registra los datos del cliente y asigna opcionalmente su plan de internet y router."
+        title={editingId ? 'Editar Abonado ISP' : 'Nuevo Abonado ISP'}
+        description={
+          editingId
+            ? 'Actualiza los datos del cliente o asigna/cambia su plan de internet y router.'
+            : 'Registra los datos del cliente y asigna opcionalmente su plan de internet y router.'
+        }
         footer={
           <>
             <button
@@ -248,19 +317,19 @@ export function CustomersPage() {
             </button>
             <button
               type="submit"
-              form="new-customer-form"
+              form="customer-form"
               className="px-4 py-2 text-xs font-medium rounded-lg cursor-pointer"
               style={{
                 backgroundColor: 'var(--brand-primary)',
                 color: 'var(--brand-primary-foreground)',
               }}
             >
-              Registrar abonado
+              {editingId ? 'Guardar cambios' : 'Registrar abonado'}
             </button>
           </>
         }
       >
-        <form id="new-customer-form" onSubmit={handleCreate} className="space-y-4">
+        <form id="customer-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium mb-1">Nombre completo</label>
             <input
@@ -274,7 +343,7 @@ export function CustomersPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium mb-1">Documento (CC / NIT / DNI)</label>
+              <label className="block text-xs font-medium mb-1">Documento (DNI / CC / NIT)</label>
               <input
                 required
                 placeholder="1020304050"
@@ -288,7 +357,7 @@ export function CustomersPage() {
               <label className="block text-xs font-medium mb-1">Teléfono / WhatsApp</label>
               <input
                 required
-                placeholder="+57 300 000 0000"
+                placeholder="+51 999 000 000"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
@@ -308,8 +377,11 @@ export function CustomersPage() {
             />
           </div>
           <div className="pt-2 border-t space-y-3" style={{ borderColor: 'var(--border-subtle)' }}>
-            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Aprovisionamiento inicial (Opcional)
+            <p
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Servicio de Internet y Red
             </p>
             <div>
               <label className="block text-xs font-medium mb-1">Plan de Internet</label>
@@ -368,7 +440,7 @@ export function CustomersPage() {
         toolbarExtra={
           <button
             type="button"
-            onClick={() => setShowForm((prev) => !prev)}
+            onClick={openCreate}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer"
             style={{
               backgroundColor: 'var(--brand-primary)',
