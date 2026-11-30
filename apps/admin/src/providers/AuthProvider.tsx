@@ -37,6 +37,7 @@ interface AuthContextValue {
   needsSetup: boolean;
   dbConnected: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithPin: (pin: string) => Promise<void>;
   logout: () => Promise<void>;
   switchTenant: (tenantId: string) => Promise<void>;
   refreshSetupStatus: () => Promise<void>;
@@ -129,6 +130,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMemberships(data.memberships);
   }, []);
 
+  const loginWithPin = useCallback(async (pin: string) => {
+    const data = await apiRequest<{
+      accessToken: string;
+      user: AuthUser;
+      activeTenant: TenantSummary | null;
+      memberships: TenantMembership[];
+    }>('/admin/api/v1/auth/login-pin', {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+      skipAuthRetry: true,
+    });
+
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+    setActiveTenant(data.activeTenant);
+    setMemberships(data.memberships);
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiRequest('/admin/api/v1/auth/logout', { method: 'POST', skipAuthRetry: true });
@@ -171,6 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         needsSetup,
         dbConnected,
         login,
+        loginWithPin,
         logout,
         switchTenant,
         refreshSetupStatus,

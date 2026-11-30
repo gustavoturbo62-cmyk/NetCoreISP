@@ -13,6 +13,11 @@ const createUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().toLowerCase(),
   password: z.string().min(8).max(128),
+  pin: z
+    .string()
+    .regex(/^\d{6,8}$/, 'El PIN debe tener entre 6 y 8 dígitos')
+    .optional()
+    .or(z.literal('')),
   roleId: z.string().min(1),
   isActive: z.boolean().default(true),
 });
@@ -125,12 +130,14 @@ usersRouter.post(
     }
 
     const passwordHash = await hashPassword(body.password);
+    const pinHash = body.pin ? await hashPassword(body.pin) : null;
 
     const user = await prisma.user.create({
       data: {
         fullName: body.fullName,
         email: body.email,
         passwordHash,
+        pinHash,
         roleId: body.roleId,
         isActive: body.isActive,
         ...(req.tenantId

@@ -38,6 +38,11 @@ const loginSchema = z.object({
   deviceLabel: z.string().trim().max(100).optional(),
 });
 
+const loginPinSchema = z.object({
+  pin: z.string().regex(/^\d{6,8}$/, 'El PIN debe tener entre 6 y 8 dígitos'),
+  deviceLabel: z.string().trim().max(100).optional(),
+});
+
 const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Correo inválido').toLowerCase(),
 });
@@ -130,6 +135,110 @@ authRouter.post(
       },
       activeTenant: activeMembership?.tenant ?? null,
       memberships: user.memberships.map((m) => ({
+        tenant: m.tenant,
+        role: { id: m.role.id, slug: m.role.slug, name: m.role.name },
+      })),
+    });
+  }),
+);
+
+authRouter.post(
+  '/login-pin',
+  authRateLimiter,
+  asyncHandler(async (req, res) => {
+    const body = loginPinSchema.parse(req.body);
+
+    const candidates = await prisma.user.findMany({
+      where: { isActive: true, pinHash: { not: null } },
+      include: {
+        role: true,
+        memberships: {
+          include: {
+            tenant: { select: { id: true, slug: true, name: true, isActive: true } },
+            role: { select: { id: true, slug: true, name: true, permissions: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+
+    let matchedUser: (typeof candidates)[number] | null = null;
+    for (const candidate of candidates) {
+      if (candidate.pinHash && (await verifyPassword(body.pin, candidate.pinHash))) {
+        matchedUser = candidate;
+        break;
+      }
+    }
+
+    if (!matchedUser) {
+      throw new AppError(401, 'INVALID_PIN', 'PIN incorrecto o no asignado a ningún operador');
+    }
+
+    const activeMembership = matchedUser.memberships.find((m) => m.tenant.isActive) ?? null;
+    const effectiveRole = activeMembership?.role ?? matchedUser.role;
+    const activeTenantId = activeMembership?.tenant.id ?? null;
+
+    const rawRefresh = generateRefreshToken();
+    const tokenHash = sha256Hex(rawRefresh);
+
+    await prisma.refreshToken.create({
+      data: {
+        tokenHash,
+        userId: matchedUser.id,
+        deviceLabel: body.deviceLabel ?? 'Acceso por PIN',
+        userAgent: req.get('user-agent') ?? null,
+        ipAddress: req.ip ?? null,
+        expiresAt: getRefreshTokenExpiryDate(),
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: matchedUser.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    const accessToken = signAccessToken({
+      sub: matchedUser.id,
+      email: matchedUser.email,
+      roleId: effectiveRole.id,
+      roleSlug: matchedUser.role.slug === 'superadmin' ? 'superadmin' : effectiveRole.slug,
+      tenantId: activeTenantId,
+      permissions:
+        matchedUser.role.slug === 'superadmin'
+          ? matchedUser.role.permissions
+          : effectiveRole.permissions,
+    });
+
+    setRefreshCookie(res, rawRefresh);
+
+    await recordAudit({
+      tenantId: activeTenantId,
+      userId: matchedUser.id,
+      action: 'auth.login_pin',
+      entity: 'User',
+      entityId: matchedUser.id,
+      ipAddress: req.ip,
+    });
+
+    sendSuccess(res, {
+      accessToken,
+      user: {
+        id: matchedUser.id,
+        email: matchedUser.email,
+        fullName: matchedUser.fullName,
+        avatarUrl: matchedUser.avatarUrl,
+        role: {
+          id: matchedUser.role.id,
+          slug: matchedUser.role.slug,
+          name: matchedUser.role.name,
+        },
+        permissions:
+          matchedUser.role.slug === 'superadmin'
+            ? matchedUser.role.permissions
+            : effectiveRole.permissions,
+      },
+      activeTenant: activeMembership?.tenant ?? null,
+      memberships: matchedUser.memberships.map((m) => ({
         tenant: m.tenant,
         role: { id: m.role.id, slug: m.role.slug, name: m.role.name },
       })),

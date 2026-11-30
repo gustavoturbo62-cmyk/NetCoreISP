@@ -160,6 +160,7 @@ model User {
   id            String            @id @default(cuid())
   email         String            @unique
   passwordHash  String
+  pinHash       String?           // Optional 6-8 digit quick-access PIN (scrypt hashed)
   fullName      String
   avatarUrl     String?
   roleId        String

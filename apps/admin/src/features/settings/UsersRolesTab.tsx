@@ -53,6 +53,7 @@ export function UsersRolesTab() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
   const [roleId, setRoleId] = useState('');
 
   // Selected Role for visual RBAC matrix
@@ -93,12 +94,13 @@ export function UsersRolesTab() {
     try {
       await apiRequest('/admin/api/v1/users', {
         method: 'POST',
-        body: JSON.stringify({ fullName, email, password, roleId }),
+        body: JSON.stringify({ fullName, email, password, pin: pin || undefined, roleId }),
       });
       toast.success('Usuario creado', `${fullName} ya puede acceder al panel.`);
       setFullName('');
       setEmail('');
       setPassword('');
+      setPin('');
       setShowUserForm(false);
       await loadData();
     } catch (err) {
@@ -335,6 +337,24 @@ export function UsersRolesTab() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-canvas)',
+                  }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  PIN rápido de acceso (opcional, 6 a 8 dígitos)
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Ej. 12345678"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  className="w-full rounded-lg border px-3 py-2 text-xs font-mono-tech outline-none"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     backgroundColor: 'var(--bg-canvas)',
