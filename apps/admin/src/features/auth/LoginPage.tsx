@@ -174,18 +174,18 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
-      {/* Original Architectural Split Frame — Strictly Fixed Height (md:h-[560px]) for Zero Tab Jump */}
+    <div className="min-h-[100dvh] flex items-center justify-center p-0 sm:p-6">
+      {/* Original Architectural Split Frame — Strictly Fixed Height on Desktop (md:h-[560px]); Full-Screen Mobile Keypad without Header */}
       <div
-        className="w-full max-w-[920px] md:h-[560px] rounded-2xl border shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12"
+        className="w-full min-h-[100dvh] sm:min-h-0 max-w-[920px] md:h-[560px] rounded-none sm:rounded-2xl border-0 sm:border shadow-none sm:shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        {/* LEFT PANEL (5 cols) — Deep Obsidian NOC Architectural Panel */}
+        {/* LEFT PANEL (5 cols) — Hidden on Mobile for clean headerless thumb keypad */}
         <div
-          className="md:col-span-5 p-7 sm:p-8 flex flex-col justify-between text-zinc-100 relative overflow-hidden"
+          className="hidden md:flex md:col-span-5 p-8 flex-col justify-between text-zinc-100 relative overflow-hidden"
           style={{
             backgroundColor: '#0B0D12',
             backgroundImage:
@@ -270,7 +270,7 @@ export function LoginPage() {
         </div>
 
         {/* RIGHT PANEL (7 cols) — Fixed-Height Auth Stage (Zero Layout Shift) */}
-        <div className="md:col-span-7 p-7 sm:p-9 flex flex-col h-full">
+        <div className="md:col-span-7 px-5 py-6 sm:p-9 flex flex-col min-h-[100dvh] sm:min-h-0 h-full">
           {/* Top Bar: Underline Auth Tabs + Theme Toggle */}
           <div
             className="flex items-center justify-between gap-3 border-b pb-3 shrink-0"
@@ -352,17 +352,19 @@ export function LoginPage() {
           {/* Main Centered Auth Stage — Fills remaining height identically in all tabs */}
           <div className="flex-1 flex flex-col justify-center">
             {authTab === 'dni' && (
-              <div className="w-full max-w-[320px] mx-auto space-y-5">
+              <div className="w-full max-w-sm md:max-w-[320px] mx-auto space-y-6 md:space-y-5">
                 <div className="text-center space-y-1">
-                  <h2 className="text-base font-semibold tracking-tight">Ingresa tu DNI</h2>
+                  <h2 className="text-lg md:text-base font-semibold tracking-tight">
+                    Ingresa tu DNI
+                  </h2>
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Tu número de DNI de 8 dígitos funciona como PIN personal
+                    Tu DNI de 8 dígitos funciona como PIN personal
                   </p>
                 </div>
 
-                {/* 8 Segmented Digit Boxes (Original Fintech/NOC style) */}
+                {/* 8 Segmented Digit Boxes */}
                 <div
-                  className={`grid grid-cols-8 gap-1.5 transition-transform ${
+                  className={`grid grid-cols-8 gap-2 md:gap-1.5 transition-transform ${
                     pinShake ? 'translate-x-1' : ''
                   }`}
                 >
@@ -372,7 +374,7 @@ export function LoginPage() {
                     return (
                       <div
                         key={idx}
-                        className="h-10 rounded-lg border flex items-center justify-center transition-all"
+                        className="h-11 md:h-10 rounded-xl md:rounded-lg border flex items-center justify-center transition-all"
                         style={{
                           backgroundColor: filled
                             ? 'color-mix(in srgb, var(--brand-primary) 10%, var(--bg-canvas))'
@@ -383,7 +385,7 @@ export function LoginPage() {
                       >
                         {filled && (
                           <span
-                            className="h-2 w-2 rounded-full"
+                            className="h-2.5 w-2.5 md:h-2 md:w-2 rounded-full"
                             style={{ backgroundColor: 'var(--brand-primary)' }}
                           />
                         )}
@@ -392,15 +394,15 @@ export function LoginPage() {
                   })}
                 </div>
 
-                {/* Crisp 3x4 Keypad */}
-                <div className="grid grid-cols-3 gap-2">
+                {/* Large Thumb-Friendly 3x4 Keypad on Mobile, Compact on Desktop */}
+                <div className="grid grid-cols-3 gap-3 md:gap-2 select-none">
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
                     <button
                       key={digit}
                       type="button"
                       disabled={loading}
                       onClick={() => appendDigit(digit)}
-                      className="h-11 rounded-xl border text-sm font-semibold font-mono-tech cursor-pointer transition-all active:scale-95 hover:opacity-90 disabled:opacity-40"
+                      className="h-16 md:h-11 rounded-2xl md:rounded-xl border text-2xl md:text-sm font-semibold font-mono-tech touch-manipulation cursor-pointer transition-all active:scale-95 hover:opacity-90 disabled:opacity-40"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--border-subtle)',
@@ -415,7 +417,7 @@ export function LoginPage() {
                     type="button"
                     disabled={loading || dniPin.length === 0}
                     onClick={clearPin}
-                    className="h-11 rounded-xl border text-xs font-medium cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-35"
+                    className="h-16 md:h-11 rounded-2xl md:rounded-xl border text-sm md:text-xs font-medium touch-manipulation cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-35"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-muted)',
@@ -428,7 +430,7 @@ export function LoginPage() {
                     type="button"
                     disabled={loading}
                     onClick={() => appendDigit('0')}
-                    className="h-11 rounded-xl border text-sm font-semibold font-mono-tech cursor-pointer transition-all active:scale-95 hover:opacity-90 disabled:opacity-40"
+                    className="h-16 md:h-11 rounded-2xl md:rounded-xl border text-2xl md:text-sm font-semibold font-mono-tech touch-manipulation cursor-pointer transition-all active:scale-95 hover:opacity-90 disabled:opacity-40"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
@@ -442,18 +444,21 @@ export function LoginPage() {
                     type="button"
                     disabled={loading || dniPin.length === 0}
                     onClick={removeLastDigit}
-                    className="h-11 rounded-xl border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-35"
+                    className="h-16 md:h-11 rounded-2xl md:rounded-xl border flex items-center justify-center touch-manipulation cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-35"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-muted)',
                     }}
                     aria-label="Borrar último dígito"
                   >
-                    <Delete className="h-4 w-4" />
+                    <Delete className="h-6 w-6 md:h-4 md:w-4" />
                   </button>
                 </div>
 
-                <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
+                <p
+                  className="hidden md:block text-[11px] text-center"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   {loading ? 'Verificando DNI...' : 'Soporta teclado numérico físico (0–9)'}
                 </p>
               </div>
