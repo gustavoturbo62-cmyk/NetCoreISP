@@ -11,6 +11,7 @@ interface UserRow {
   id: string;
   fullName: string;
   email: string;
+  dni: string | null;
   isActive: boolean;
   role: { id: string; slug: string; name: string };
 }
@@ -52,8 +53,8 @@ export function UsersRolesTab() {
   const [showUserForm, setShowUserForm] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [dni, setDni] = useState('');
   const [password, setPassword] = useState('');
-  const [pin, setPin] = useState('');
   const [roleId, setRoleId] = useState('');
 
   // Selected Role for visual RBAC matrix
@@ -94,13 +95,16 @@ export function UsersRolesTab() {
     try {
       await apiRequest('/admin/api/v1/users', {
         method: 'POST',
-        body: JSON.stringify({ fullName, email, password, pin: pin || undefined, roleId }),
+        body: JSON.stringify({ fullName, email, dni, password, roleId }),
       });
-      toast.success('Usuario creado', `${fullName} ya puede acceder al panel.`);
+      toast.success(
+        'Usuario creado',
+        `${fullName} ya puede ingresar con su correo o con su DNI (${dni}).`,
+      );
       setFullName('');
       setEmail('');
+      setDni('');
       setPassword('');
-      setPin('');
       setShowUserForm(false);
       await loadData();
     } catch (err) {
@@ -177,6 +181,15 @@ export function UsersRolesTab() {
             {u.email}
           </div>
         </div>
+      ),
+    },
+    {
+      key: 'dni',
+      header: 'DNI (PIN)',
+      render: (u) => (
+        <span className="font-mono-tech text-xs" style={{ color: u.dni ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+          {u.dni ?? 'Sin DNI'}
+        </span>
       ),
     },
     {
@@ -345,15 +358,17 @@ export function UsersRolesTab() {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  PIN rápido de acceso (opcional, 6 a 8 dígitos)
+                  DNI (8 dígitos — se usa como PIN de acceso)
                 </label>
                 <input
-                  type="password"
+                  required
+                  type="text"
                   inputMode="numeric"
+                  pattern="\d{8}"
                   maxLength={8}
-                  placeholder="Ej. 12345678"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  placeholder="Ej. 72345678"
+                  value={dni}
+                  onChange={(e) => setDni(e.target.value.replace(/\D/g, '').slice(0, 8))}
                   className="w-full rounded-lg border px-3 py-2 text-xs font-mono-tech outline-none"
                   style={{
                     borderColor: 'var(--border-subtle)',

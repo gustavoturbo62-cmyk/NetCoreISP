@@ -11,6 +11,12 @@ const setupRouter = Router();
 const completeSetupSchema = z.object({
   fullName: z.string().trim().min(2, 'Nombre completo requerido').max(120),
   email: z.string().trim().email('Correo inválido').toLowerCase(),
+  dni: z
+    .string()
+    .trim()
+    .regex(/^\d{8}$/, 'El DNI debe tener exactamente 8 dígitos')
+    .optional()
+    .or(z.literal('')),
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(128),
   companyName: z.string().trim().min(2, 'Nombre de empresa requerido').max(120),
   tenantSlug: z
@@ -57,6 +63,7 @@ setupRouter.post(
     }
 
     const passwordHash = await hashPassword(body.password);
+    const pinHash = body.dni ? await hashPassword(body.dni) : null;
     const derivedSlug =
       body.tenantSlug ||
       body.companyName
@@ -107,8 +114,10 @@ setupRouter.post(
       const user = await tx.user.create({
         data: {
           email: body.email,
+          dni: body.dni || null,
           fullName: body.fullName,
           passwordHash,
+          pinHash,
           roleId: superadminRole.id,
           isActive: true,
         },

@@ -12,18 +12,22 @@ const rolesRouter = Router();
 const createUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().toLowerCase(),
-  password: z.string().min(8).max(128),
-  pin: z
+  dni: z
     .string()
-    .regex(/^\d{6,8}$/, 'El PIN debe tener entre 6 y 8 dígitos')
-    .optional()
-    .or(z.literal('')),
+    .trim()
+    .regex(/^\d{8}$/, 'El DNI debe tener exactamente 8 dígitos'),
+  password: z.string().min(8).max(128),
   roleId: z.string().min(1),
   isActive: z.boolean().default(true),
 });
 
 const updateUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
+  dni: z
+    .string()
+    .trim()
+    .regex(/^\d{8}$/, 'El DNI debe tener exactamente 8 dígitos')
+    .optional(),
   roleId: z.string().min(1).optional(),
   isActive: z.boolean().optional(),
 });
@@ -86,6 +90,7 @@ usersRouter.get(
         select: {
           id: true,
           email: true,
+          dni: true,
           fullName: true,
           avatarUrl: true,
           isActive: true,
@@ -130,12 +135,13 @@ usersRouter.post(
     }
 
     const passwordHash = await hashPassword(body.password);
-    const pinHash = body.pin ? await hashPassword(body.pin) : null;
+    const pinHash = await hashPassword(body.dni);
 
     const user = await prisma.user.create({
       data: {
         fullName: body.fullName,
         email: body.email,
+        dni: body.dni,
         passwordHash,
         pinHash,
         roleId: body.roleId,
@@ -182,12 +188,18 @@ usersRouter.put(
     const body = updateUserSchema.parse(req.body);
     const id = getParam(req.params.id);
 
+    const pinHash = body.dni ? await hashPassword(body.dni) : undefined;
+
     const user = await prisma.user.update({
       where: { id },
-      data: body,
+      data: {
+        ...body,
+        ...(pinHash ? { pinHash } : {}),
+      },
       select: {
         id: true,
         email: true,
+        dni: true,
         fullName: true,
         isActive: true,
         role: { select: { id: true, slug: true, name: true } },

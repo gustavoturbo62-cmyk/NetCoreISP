@@ -29,6 +29,7 @@ export function SetupWizardPage() {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [dni, setDni] = useState('');
   const [password, setPassword] = useState('');
   const [companyName, setCompanyName] = useState('NetCore ISP');
   const [tenantSlug, setTenantSlug] = useState('principal');
@@ -52,6 +53,7 @@ export function SetupWizardPage() {
         body: JSON.stringify({
           fullName,
           email,
+          dni: dni || undefined,
           password,
           companyName,
           tenantSlug,
@@ -227,6 +229,24 @@ export function SetupWizardPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@tu-isp.com"
                   className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-canvas)',
+                  }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  DNI (8 dígitos — acceso rápido por PIN)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={dni}
+                  onChange={(e) => setDni(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  placeholder="Ej. 72345678"
+                  className="w-full rounded-lg border px-3 py-2 text-sm font-mono-tech outline-none"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     backgroundColor: 'var(--bg-canvas)',
