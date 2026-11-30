@@ -36,26 +36,33 @@ import {
 type ActiveTool = 'select' | 'point' | 'line' | 'polygon' | 'ruler';
 type BasemapKey = 'street' | 'satellite' | 'topo' | 'dark';
 
-const TILE_LAYERS: Record<BasemapKey, { url: string; attribution: string; label: string }> = {
+const TILE_LAYERS: Record<
+  BasemapKey,
+  { url: string; attribution: string; label: string; maxNativeZoom: number }
+> = {
   street: {
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap',
     label: 'Calle',
+    maxNativeZoom: 19,
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri World Imagery',
     label: 'Satélite',
+    maxNativeZoom: 17,
   },
   topo: {
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenTopoMap',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri World Topo',
     label: 'Topo',
+    maxNativeZoom: 17,
   },
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; CARTO',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri Dark Gray',
     label: 'Oscuro',
+    maxNativeZoom: 16,
   },
 };
 
@@ -166,6 +173,7 @@ export function MapEditorPage() {
     const tile = L.tileLayer(TILE_LAYERS[basemap].url, {
       attribution: TILE_LAYERS[basemap].attribution,
       maxZoom: 20,
+      maxNativeZoom: TILE_LAYERS[basemap].maxNativeZoom,
     }).addTo(map);
 
     const fGroup = L.layerGroup().addTo(map);
@@ -181,7 +189,13 @@ export function MapEditorPage() {
     featuresGroupRef.current = fGroup;
     draftGroupRef.current = dGroup;
 
+    // Ensure Leaflet recalculates container dimensions after layout mount
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 120);
+
     return () => {
+      window.clearTimeout(resizeTimer);
       map.remove();
       leafletMapRef.current = null;
       tileLayerRef.current = null;
@@ -199,6 +213,7 @@ export function MapEditorPage() {
     tileLayerRef.current = L.tileLayer(TILE_LAYERS[basemap].url, {
       attribution: TILE_LAYERS[basemap].attribution,
       maxZoom: 20,
+      maxNativeZoom: TILE_LAYERS[basemap].maxNativeZoom,
     }).addTo(leafletMapRef.current);
   }, [basemap, is3D]);
 
@@ -308,19 +323,12 @@ export function MapEditorPage() {
   useEffect(() => {
     if (!is3D || !mapData || !map3DContainerRef.current) return;
 
-    const rasterUrl =
-      basemap === 'street'
-        ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-        : basemap === 'topo'
-          ? 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png'
-          : basemap === 'dark'
-            ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-            : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+    const activeTile = TILE_LAYERS[basemap];
 
     const map3d = new maplibregl.Map({
       container: map3DContainerRef.current,
       center: [viewStateRef.current.lng, viewStateRef.current.lat],
-      zoom: Math.max(4, viewStateRef.current.zoom - 0.5),
+      zoom: Math.min(activeTile.maxNativeZoom - 1, Math.max(4, viewStateRef.current.zoom - 0.5)),
       pitch: 62,
       bearing: -15,
       maxPitch: 85,
@@ -329,16 +337,17 @@ export function MapEditorPage() {
         sources: {
           basemap: {
             type: 'raster',
-            tiles: [rasterUrl],
+            tiles: [activeTile.url],
             tileSize: 256,
-            attribution: 'NetCore ISP 3D',
+            maxzoom: activeTile.maxNativeZoom,
+            attribution: activeTile.attribution,
           },
           terrainDem: {
             type: 'raster-dem',
             tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
             tileSize: 256,
             encoding: 'terrarium',
-            maxzoom: 15,
+            maxzoom: 14,
           },
         },
         terrain: {
@@ -584,7 +593,7 @@ export function MapEditorPage() {
 
   return (
     <div
-      className="relative w-full h-[calc(100vh-2.6rem)] rounded-2xl border overflow-hidden"
+      className="relative isolate w-full h-[calc(100vh-2.6rem)] rounded-2xl border overflow-hidden"
       style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
     >
       {/* 2D Leaflet Canvas OR 3D MapLibre Terrain Canvas */}
