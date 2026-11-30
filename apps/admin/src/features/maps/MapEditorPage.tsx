@@ -9,6 +9,7 @@ import {
   BookOpen,
   Box,
   Check,
+  LocateFixed,
   MapPin,
   MousePointer2,
   Pentagon,
@@ -41,38 +42,80 @@ const TILE_LAYERS: Record<
   { url: string; attribution: string; label: string; maxNativeZoom: number }
 > = {
   street: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri World Street Map',
     label: 'Calle',
-    maxNativeZoom: 19,
+    maxNativeZoom: 16,
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri World Imagery',
     label: 'Satélite',
-    maxNativeZoom: 17,
+    maxNativeZoom: 15,
   },
   topo: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri World Topo',
     label: 'Topo',
-    maxNativeZoom: 17,
+    maxNativeZoom: 15,
   },
   dark: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     attribution: '&copy; Esri Dark Gray',
     label: 'Oscuro',
-    maxNativeZoom: 16,
+    maxNativeZoom: 15,
   },
 };
 
 function createPinIcon(color: string): L.DivIcon {
   return L.divIcon({
     className: 'netcore-map-pin',
-    html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>`,
+    html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.45);"></div>`,
     iconSize: [16, 16],
     iconAnchor: [8, 8],
   });
+}
+
+function buildGeoJsonCollection(features: MapFeatureItem[]) {
+  const geoFeatures = features
+    .map((f) => {
+      if (
+        f.type === 'POINT' &&
+        Array.isArray(f.coordinates) &&
+        typeof f.coordinates[0] === 'number'
+      ) {
+        const [lat, lng] = f.coordinates as LatLngTuple;
+        return {
+          type: 'Feature' as const,
+          properties: { id: f.id, name: f.name, color: f.color },
+          geometry: { type: 'Point' as const, coordinates: [lng, lat] },
+        };
+      }
+      if (f.type === 'LINE' && Array.isArray(f.coordinates)) {
+        const coords = (f.coordinates as LatLngTuple[]).map(([lat, lng]) => [lng, lat]);
+        return {
+          type: 'Feature' as const,
+          properties: { id: f.id, name: f.name, color: f.color },
+          geometry: { type: 'LineString' as const, coordinates: coords },
+        };
+      }
+      if (f.type === 'POLYGON' && Array.isArray(f.coordinates)) {
+        const ring = (f.coordinates as LatLngTuple[]).map(([lat, lng]) => [lng, lat]);
+        if (ring.length >= 3) ring.push(ring[0]);
+        return {
+          type: 'Feature' as const,
+          properties: { id: f.id, name: f.name, color: f.color },
+          geometry: { type: 'Polygon' as const, coordinates: [ring] },
+        };
+      }
+      return null;
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  return {
+    type: 'FeatureCollection' as const,
+    features: geoFeatures,
+  };
 }
 
 export function MapEditorPage() {
@@ -107,6 +150,7 @@ export function MapEditorPage() {
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const featuresGroupRef = useRef<L.LayerGroup | null>(null);
   const draftGroupRef = useRef<L.LayerGroup | null>(null);
+  const currentBasemapRef = useRef<BasemapKey>('street');
   const viewStateRef = useRef<{ lat: number; lng: number; zoom: number }>({
     lat: -12.0464,
     lng: -77.0428,
@@ -115,6 +159,7 @@ export function MapEditorPage() {
 
   const map3DContainerRef = useRef<HTMLDivElement | null>(null);
   const map3DRef = useRef<maplibregl.Map | null>(null);
+  const map3DLoadedRef = useRef(false);
 
   const loadMap = useCallback(async () => {
     if (!id) return;
@@ -123,6 +168,7 @@ export function MapEditorPage() {
       const res = await apiRequest<{ map: CoverageMapDetail }>(`/admin/api/v1/isp/maps/${id}`);
       setMapData(res.map);
       setBasemap(res.map.basemap);
+      currentBasemapRef.current = res.map.basemap;
       viewStateRef.current = {
         lat: res.map.centerLat,
         lng: res.map.centerLng,
@@ -140,7 +186,6 @@ export function MapEditorPage() {
     void loadMap();
   }, [loadMap]);
 
-  // Reset draft when switching tools
   const selectTool = (next: ActiveTool) => {
     setTool(next);
     setDraftPoints([]);
@@ -158,22 +203,25 @@ export function MapEditorPage() {
     }
   };
 
-  // Initialize Leaflet 2D map
+  // Initialize Leaflet 2D map once per map ID / 2D switch
   useEffect(() => {
-    if (is3D || !mapData || !leafletContainerRef.current) return;
+    if (is3D || !mapData?.id || !leafletContainerRef.current) return;
 
-    const map = L.map(leafletContainerRef.current, {
+    const container = leafletContainerRef.current;
+    const map = L.map(container, {
       center: [viewStateRef.current.lat, viewStateRef.current.lng],
       zoom: viewStateRef.current.zoom,
       zoomControl: false,
+      preferCanvas: true,
     });
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    const tile = L.tileLayer(TILE_LAYERS[basemap].url, {
-      attribution: TILE_LAYERS[basemap].attribution,
+    const activeTile = TILE_LAYERS[currentBasemapRef.current];
+    const tile = L.tileLayer(activeTile.url, {
+      attribution: activeTile.attribution,
       maxZoom: 20,
-      maxNativeZoom: TILE_LAYERS[basemap].maxNativeZoom,
+      maxNativeZoom: activeTile.maxNativeZoom,
     }).addTo(map);
 
     const fGroup = L.layerGroup().addTo(map);
@@ -189,13 +237,16 @@ export function MapEditorPage() {
     featuresGroupRef.current = fGroup;
     draftGroupRef.current = dGroup;
 
-    // Ensure Leaflet recalculates container dimensions after layout mount
-    const resizeTimer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 120);
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(container);
+
+    const initTimer = window.setTimeout(() => map.invalidateSize({ animate: false }), 100);
 
     return () => {
-      window.clearTimeout(resizeTimer);
+      window.clearTimeout(initTimer);
+      ro.disconnect();
       map.remove();
       leafletMapRef.current = null;
       tileLayerRef.current = null;
@@ -204,20 +255,22 @@ export function MapEditorPage() {
     };
   }, [is3D, mapData?.id]);
 
-  // Update Leaflet basemap without recreating map
+  // Swap Leaflet tile layer ONLY when user changes basemap
   useEffect(() => {
+    currentBasemapRef.current = basemap;
     if (is3D || !leafletMapRef.current) return;
     if (tileLayerRef.current) {
       tileLayerRef.current.remove();
     }
-    tileLayerRef.current = L.tileLayer(TILE_LAYERS[basemap].url, {
-      attribution: TILE_LAYERS[basemap].attribution,
+    const activeTile = TILE_LAYERS[basemap];
+    tileLayerRef.current = L.tileLayer(activeTile.url, {
+      attribution: activeTile.attribution,
       maxZoom: 20,
-      maxNativeZoom: TILE_LAYERS[basemap].maxNativeZoom,
+      maxNativeZoom: activeTile.maxNativeZoom,
     }).addTo(leafletMapRef.current);
   }, [basemap, is3D]);
 
-  // Handle Leaflet click events according to active tool
+  // Handle Leaflet click events for drawing & ruler tools
   useEffect(() => {
     const map = leafletMapRef.current;
     if (!map || is3D) return;
@@ -239,9 +292,9 @@ export function MapEditorPage() {
       map.off('click', onClick);
       container.style.cursor = '';
     };
-  }, [tool, is3D]);
+  }, [tool, is3D, mapData?.id]);
 
-  // Render saved features on Leaflet 2D
+  // Render saved features on Leaflet 2D (without ever touching tiles)
   useEffect(() => {
     const group = featuresGroupRef.current;
     if (!group || !mapData || is3D) return;
@@ -249,7 +302,11 @@ export function MapEditorPage() {
     group.clearLayers();
 
     for (const feat of mapData.features) {
-      if (feat.type === 'POINT' && Array.isArray(feat.coordinates) && typeof feat.coordinates[0] === 'number') {
+      if (
+        feat.type === 'POINT' &&
+        Array.isArray(feat.coordinates) &&
+        typeof feat.coordinates[0] === 'number'
+      ) {
         const coords = feat.coordinates as LatLngTuple;
         const marker = L.marker(coords, { icon: createPinIcon(feat.color) });
         marker.bindTooltip(feat.name, { direction: 'top', offset: [0, -8] });
@@ -257,7 +314,7 @@ export function MapEditorPage() {
         marker.addTo(group);
       } else if (feat.type === 'LINE' && Array.isArray(feat.coordinates)) {
         const pts = feat.coordinates as LatLngTuple[];
-        const poly = L.polyline(pts, { color: feat.color, weight: 3.5, opacity: 0.9 });
+        const poly = L.polyline(pts, { color: feat.color, weight: 3.5, opacity: 0.92 });
         const len = feat.metrics?.lengthMeters ?? calcPathLengthMeters(pts);
         poly.bindTooltip(`${feat.name} · ${formatDistance(len)}`, { sticky: true });
         poly.on('click', () => setSelectedFeature(feat));
@@ -269,7 +326,7 @@ export function MapEditorPage() {
           color: feat.color,
           weight: 2,
           fillColor: feat.color,
-          fillOpacity: 0.22,
+          fillOpacity: 0.24,
         });
         shape.bindTooltip(`${feat.name} · ${formatArea(area)}`, { sticky: true });
         shape.on('click', () => setSelectedFeature(feat));
@@ -311,7 +368,7 @@ export function MapEditorPage() {
           weight: 2,
           dashArray: '5, 5',
           fillColor: previewColor,
-          fillOpacity: 0.2,
+          fillOpacity: 0.22,
         }).addTo(group);
       } else {
         L.polyline(draftPoints, { color: previewColor, weight: 2, dashArray: '5, 5' }).addTo(group);
@@ -319,19 +376,22 @@ export function MapEditorPage() {
     }
   }, [draftPoints, tool, draftColor, is3D]);
 
-  // Initialize MapLibre GL 3D Relieve View when `is3D` is active
+  // Initialize stable MapLibre GL 3D Relieve View (recreates ONLY on is3D / basemap / mapId)
   useEffect(() => {
-    if (!is3D || !mapData || !map3DContainerRef.current) return;
+    if (!is3D || !mapData?.id || !map3DContainerRef.current) return;
 
+    map3DLoadedRef.current = false;
     const activeTile = TILE_LAYERS[basemap];
+    const safeZoom = Math.min(14, Math.max(5, viewStateRef.current.zoom - 1));
 
     const map3d = new maplibregl.Map({
       container: map3DContainerRef.current,
       center: [viewStateRef.current.lng, viewStateRef.current.lat],
-      zoom: Math.min(activeTile.maxNativeZoom - 1, Math.max(4, viewStateRef.current.zoom - 0.5)),
-      pitch: 62,
+      zoom: safeZoom,
+      pitch: 58,
       bearing: -15,
-      maxPitch: 85,
+      maxPitch: 75,
+      maxZoom: 17,
       style: {
         version: 8,
         sources: {
@@ -347,14 +407,28 @@ export function MapEditorPage() {
             tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
             tileSize: 256,
             encoding: 'terrarium',
-            maxzoom: 14,
+            maxzoom: 13,
+          },
+          hillshadeDem: {
+            type: 'raster-dem',
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            encoding: 'terrarium',
+            maxzoom: 13,
           },
         },
         terrain: {
           source: 'terrainDem',
-          exaggeration: 1.6,
+          exaggeration: 1.4,
         },
         layers: [
+          {
+            id: 'sky-bg',
+            type: 'background',
+            paint: {
+              'background-color': '#0f172a',
+            },
+          },
           {
             id: 'basemap-layer',
             type: 'raster',
@@ -363,10 +437,10 @@ export function MapEditorPage() {
           {
             id: 'hillshade-layer',
             type: 'hillshade',
-            source: 'terrainDem',
+            source: 'hillshadeDem',
             paint: {
-              'hillshade-shadow-color': '#18181b',
-              'hillshade-exaggeration': 0.35,
+              'hillshade-shadow-color': '#09090b',
+              'hillshade-exaggeration': 0.3,
             },
           },
         ],
@@ -376,43 +450,10 @@ export function MapEditorPage() {
     map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-left');
 
     map3d.on('load', () => {
-      const geoFeatures = mapData.features
-        .map((f) => {
-          if (f.type === 'POINT' && Array.isArray(f.coordinates) && typeof f.coordinates[0] === 'number') {
-            const [lat, lng] = f.coordinates as LatLngTuple;
-            return {
-              type: 'Feature' as const,
-              properties: { id: f.id, name: f.name, color: f.color },
-              geometry: { type: 'Point' as const, coordinates: [lng, lat] },
-            };
-          }
-          if (f.type === 'LINE' && Array.isArray(f.coordinates)) {
-            const coords = (f.coordinates as LatLngTuple[]).map(([lat, lng]) => [lng, lat]);
-            return {
-              type: 'Feature' as const,
-              properties: { id: f.id, name: f.name, color: f.color },
-              geometry: { type: 'LineString' as const, coordinates: coords },
-            };
-          }
-          if (f.type === 'POLYGON' && Array.isArray(f.coordinates)) {
-            const ring = (f.coordinates as LatLngTuple[]).map(([lat, lng]) => [lng, lat]);
-            if (ring.length >= 3) ring.push(ring[0]);
-            return {
-              type: 'Feature' as const,
-              properties: { id: f.id, name: f.name, color: f.color },
-              geometry: { type: 'Polygon' as const, coordinates: [ring] },
-            };
-          }
-          return null;
-        })
-        .filter((item): item is NonNullable<typeof item> => item !== null);
-
+      map3DLoadedRef.current = true;
       map3d.addSource('isp-features', {
         type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: geoFeatures,
-        },
+        data: buildGeoJsonCollection(mapData.features),
       });
 
       map3d.addLayer({
@@ -422,7 +463,7 @@ export function MapEditorPage() {
         filter: ['==', ['geometry-type'], 'Polygon'],
         paint: {
           'fill-color': ['get', 'color'],
-          'fill-opacity': 0.28,
+          'fill-opacity': 0.3,
         },
       });
 
@@ -459,10 +500,20 @@ export function MapEditorPage() {
     map3DRef.current = map3d;
 
     return () => {
+      map3DLoadedRef.current = false;
       map3d.remove();
       map3DRef.current = null;
     };
-  }, [is3D, basemap, mapData]);
+  }, [is3D, basemap, mapData?.id]);
+
+  // Smoothly update 3D GeoJSON without recreating the 3D map
+  useEffect(() => {
+    if (!is3D || !map3DLoadedRef.current || !map3DRef.current || !mapData) return;
+    const src = map3DRef.current.getSource('isp-features') as maplibregl.GeoJSONSource | undefined;
+    if (src) {
+      src.setData(buildGeoJsonCollection(mapData.features));
+    }
+  }, [mapData?.features, is3D]);
 
   const handleSaveFeature = async () => {
     if (!mapData || !draftName.trim()) {
@@ -542,10 +593,14 @@ export function MapEditorPage() {
 
   const focusFeature = (feat: MapFeatureItem) => {
     setSelectedFeature(feat);
-    if (feat.type === 'POINT' && Array.isArray(feat.coordinates) && typeof feat.coordinates[0] === 'number') {
+    if (
+      feat.type === 'POINT' &&
+      Array.isArray(feat.coordinates) &&
+      typeof feat.coordinates[0] === 'number'
+    ) {
       const [lat, lng] = feat.coordinates as LatLngTuple;
       if (is3D && map3DRef.current) {
-        map3DRef.current.flyTo({ center: [lng, lat], zoom: 16, pitch: 62 });
+        map3DRef.current.flyTo({ center: [lng, lat], zoom: 14, pitch: 58 });
       } else if (leafletMapRef.current) {
         leafletMapRef.current.flyTo([lat, lng], 16);
       }
@@ -553,10 +608,40 @@ export function MapEditorPage() {
       const pts = feat.coordinates as LatLngTuple[];
       if (is3D && map3DRef.current) {
         const [lat, lng] = pts[0];
-        map3DRef.current.flyTo({ center: [lng, lat], zoom: 15, pitch: 60 });
+        map3DRef.current.flyTo({ center: [lng, lat], zoom: 14, pitch: 58 });
       } else if (leafletMapRef.current) {
         leafletMapRef.current.fitBounds(L.latLngBounds(pts), { padding: [60, 60] });
       }
+    }
+  };
+
+  const handleCenterAll = () => {
+    if (!mapData) return;
+    const allPts: LatLngTuple[] = [];
+    for (const f of mapData.features) {
+      if (f.type === 'POINT' && typeof f.coordinates[0] === 'number') {
+        allPts.push(f.coordinates as LatLngTuple);
+      } else if (Array.isArray(f.coordinates)) {
+        allPts.push(...(f.coordinates as LatLngTuple[]));
+      }
+    }
+    if (allPts.length === 0) {
+      if (!is3D && leafletMapRef.current) {
+        leafletMapRef.current.setView([mapData.centerLat, mapData.centerLng], mapData.defaultZoom);
+      } else if (is3D && map3DRef.current) {
+        map3DRef.current.flyTo({
+          center: [mapData.centerLng, mapData.centerLat],
+          zoom: Math.min(14, mapData.defaultZoom),
+          pitch: 58,
+        });
+      }
+      return;
+    }
+    if (!is3D && leafletMapRef.current) {
+      leafletMapRef.current.fitBounds(L.latLngBounds(allPts), { padding: [60, 60] });
+    } else if (is3D && map3DRef.current) {
+      const [lat, lng] = allPts[0];
+      map3DRef.current.flyTo({ center: [lng, lat], zoom: 14, pitch: 58 });
     }
   };
 
@@ -603,11 +688,11 @@ export function MapEditorPage() {
         <div ref={map3DContainerRef} className="w-full h-full z-0" />
       )}
 
-      {/* TOP-LEFT FLOATING PILL: Back + Map Name */}
+      {/* TOP-LEFT FLOATING PILL */}
       <div
         className="absolute top-3 left-3 z-[400] flex items-center gap-2 rounded-xl border px-2.5 py-1.5 shadow-lg backdrop-blur-md max-w-[260px] sm:max-w-xs"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
           borderColor: 'var(--border-subtle)',
         }}
       >
@@ -627,7 +712,7 @@ export function MapEditorPage() {
         </div>
       </div>
 
-      {/* TOP-CENTER FLOATING DOCK: Non-intrusive Tools + Basemap + 3D Toggle */}
+      {/* TOP-CENTER FLOATING DOCK */}
       <div
         className="absolute top-3 left-1/2 -translate-x-1/2 z-[400] hidden lg:flex items-center gap-1 rounded-xl border p-1 shadow-lg backdrop-blur-md"
         style={{
@@ -666,6 +751,15 @@ export function MapEditorPage() {
 
         <div className="h-5 w-px mx-1" style={{ backgroundColor: 'var(--border-subtle)' }} />
 
+        <button
+          type="button"
+          onClick={handleCenterAll}
+          className="p-1.5 rounded-lg hover:opacity-80 cursor-pointer"
+          title="Centrar vista"
+        >
+          <LocateFixed className="h-3.5 w-3.5" />
+        </button>
+
         <select
           value={basemap}
           onChange={(e) => setBasemap(e.target.value as BasemapKey)}
@@ -696,7 +790,7 @@ export function MapEditorPage() {
         </button>
       </div>
 
-      {/* TOP-RIGHT: Library Toggle Button */}
+      {/* TOP-RIGHT: Library Toggle */}
       <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5">
         <button
           type="button"
@@ -733,7 +827,7 @@ export function MapEditorPage() {
         </button>
       </div>
 
-      {/* FLOATING RULER PILL (when Ruler tool is active) */}
+      {/* FLOATING RULER PILL */}
       {tool === 'ruler' && !is3D && (
         <div
           className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[400] rounded-xl border px-4 py-2.5 shadow-xl backdrop-blur-md flex items-center gap-3"
@@ -765,10 +859,10 @@ export function MapEditorPage() {
         </div>
       )}
 
-      {/* FLOATING COMPACT SAVE PANEL (when drawing Point, Line or Polygon) */}
+      {/* FLOATING COMPACT SAVE PANEL */}
       {(tool === 'point' || tool === 'line' || tool === 'polygon') && !is3D && (
         <div
-          className="absolute bottom-4 left-4 z-[400] w-80 rounded-2xl border p-4 shadow-2xl backdrop-blur-md space-y-3"
+          className="absolute bottom-4 left-14 z-[400] w-80 rounded-2xl border p-4 shadow-2xl backdrop-blur-md space-y-3"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
             borderColor: 'var(--border-subtle)',
@@ -859,7 +953,7 @@ export function MapEditorPage() {
         </div>
       )}
 
-      {/* RIGHT COLLAPSIBLE FLOATING LIBRARY DRAWER */}
+      {/* RIGHT COLLAPSIBLE FLOATING LIBRARY */}
       {libraryOpen && (
         <aside
           className="absolute top-14 right-3 bottom-3 z-[400] w-72 rounded-2xl border shadow-xl backdrop-blur-md flex flex-col overflow-hidden"
