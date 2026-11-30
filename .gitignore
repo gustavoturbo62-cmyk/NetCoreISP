@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & Secrets (NEVER commit; protected during GitHub in-app updates)
+.env
+.env.local
+.env.*.local
+
+# Persistent runtime directories (NEVER overwrite during updates)
+uploads/
+backups/
+tmp/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

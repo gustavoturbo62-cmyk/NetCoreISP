@@ -1,0 +1,31 @@
+{
+  "name": "netcore-isp-saas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NetCore ISP — Plataforma Multi-Tenant SaaS para gestión de proveedores de internet",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,ADMIN,WEB -c cyan,magenta,green \"npm run dev -w @netcore/api\" \"npm run dev -w @netcore/admin\" \"npm run dev -w @netcore/web\"",
+    "dev:api": "npm run dev -w @netcore/api",
+    "dev:admin": "npm run dev -w @netcore/admin",
+    "dev:web": "npm run dev -w @netcore/web",
+    "build": "npm run build -w @netcore/shared && npm run build -w @netcore/api && npm run build -w @netcore/admin && npm run build -w @netcore/web",
+    "typecheck": "npm run typecheck -w @netcore/shared && npm run typecheck -w @netcore/api && npm run typecheck -w @netcore/admin && npm run typecheck -w @netcore/web",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "npm run prisma:generate -w @netcore/api",
+    "db:migrate": "npm run prisma:migrate -w @netcore/api",
+    "db:deploy": "npm run prisma:deploy -w @netcore/api",
+    "db:seed": "npm run prisma:seed -w @netcore/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
