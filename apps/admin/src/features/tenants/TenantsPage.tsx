@@ -16,7 +16,7 @@ interface TenantItem {
   _count: { customers: number; routers: number; memberships: number };
 }
 
-export function TenantsPage() {
+export function TenantsPage({ embedded = false }: { embedded?: boolean }) {
   const { activeTenant, switchTenant, hasPermission } = useAuth();
   const toast = useToast();
 
@@ -124,12 +124,14 @@ export function TenantsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Empresas ISP (Multi-Tenant)</h1>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          Aislamiento por empresa ISP, suscripciones y cambio rápido de contexto.
-        </p>
-      </div>
+      {!embedded && (
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Empresas ISP (Multi-Tenant)</h1>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            Aislamiento por empresa ISP, suscripciones y cambio rápido de contexto.
+          </p>
+        </div>
+      )}
 
       <OffCanvas
         open={showForm}

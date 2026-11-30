@@ -34,7 +34,7 @@ interface UpdateLogItem {
   triggeredBy: { fullName: string } | null;
 }
 
-export function SystemUpdatesPage() {
+export function SystemUpdatesPage({ embedded = false }: { embedded?: boolean }) {
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -190,7 +190,11 @@ export function SystemUpdatesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Actualizador desde GitHub</h1>
+          {embedded ? (
+            <h2 className="text-sm font-semibold">Actualizador desde GitHub</h2>
+          ) : (
+            <h1 className="text-xl font-semibold tracking-tight">Actualizador desde GitHub</h1>
+          )}
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
             Actualiza el sistema sin perder ni sobrescribir tu base de datos PostgreSQL ni archivos{' '}
             <code>.env</code> / <code>uploads/</code>.

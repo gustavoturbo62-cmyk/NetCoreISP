@@ -10,8 +10,6 @@ import { RoutersPage } from './features/isp/RoutersPage';
 import { TicketsPage } from './features/isp/TicketsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { SetupWizardPage } from './features/setup/SetupWizardPage';
-import { TenantsPage } from './features/tenants/TenantsPage';
-import { SystemUpdatesPage } from './features/updates/SystemUpdatesPage';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { ConfirmModalProvider } from './providers/ConfirmModalProvider';
 import { GlobalToastProvider } from './providers/GlobalToastProvider';
@@ -93,9 +91,12 @@ export function App() {
                   <Route path="/routers" element={<RoutersPage />} />
                   <Route path="/billing" element={<BillingPage />} />
                   <Route path="/tickets" element={<TicketsPage />} />
-                  <Route path="/tenants" element={<TenantsPage />} />
+                  <Route path="/tenants" element={<Navigate to="/settings?tab=tenants" replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/settings/updates" element={<SystemUpdatesPage />} />
+                  <Route
+                    path="/settings/updates"
+                    element={<Navigate to="/settings?tab=updates" replace />}
+                  />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

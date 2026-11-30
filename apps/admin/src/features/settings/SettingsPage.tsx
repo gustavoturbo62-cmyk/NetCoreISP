@@ -1,5 +1,15 @@
-import { useState } from 'react';
-import { Building2, Palette, Plug, ShieldCheck, Users } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Building2,
+  DownloadCloud,
+  Globe,
+  Palette,
+  Plug,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import { TenantsPage } from '../tenants/TenantsPage';
+import { SystemUpdatesPage } from '../updates/SystemUpdatesPage';
 import { ApiConnectionsTab } from './ApiConnectionsTab';
 import { AppearanceSettingsTab } from './AppearanceSettingsTab';
 import { CompanySettingsTab } from './CompanySettingsTab';
@@ -8,23 +18,35 @@ import { UsersRolesTab } from './UsersRolesTab';
 
 const TABS = [
   { id: 'company', label: 'Empresa', icon: Building2 },
+  { id: 'tenants', label: 'Empresas ISP', icon: Globe },
   { id: 'appearance', label: 'Personalización', icon: Palette },
   { id: 'apis', label: 'Conexiones API', icon: Plug },
   { id: 'users', label: 'Usuarios y Roles', icon: Users },
   { id: 'security', label: 'Seguridad', icon: ShieldCheck },
+  { id: 'updates', label: 'Actualizador', icon: DownloadCloud },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
 
+function isValidTab(value: string | null): value is TabId {
+  return TABS.some((t) => t.id === value);
+}
+
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<TabId>('appearance');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const activeTab: TabId = isValidTab(paramTab) ? paramTab : 'appearance';
+
+  const setActiveTab = (tab: TabId) => {
+    setSearchParams({ tab }, { replace: true });
+  };
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Configuración Global</h1>
         <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          Identidad de marca, tema claro/oscuro independiente, estilos globales de UI, APIs y RBAC.
+          Empresa, multi-tenant ISP, apariencia claro/oscuro, APIs, RBAC, seguridad y actualizador.
         </p>
       </div>
 
@@ -55,10 +77,12 @@ export function SettingsPage() {
       </div>
 
       {activeTab === 'company' && <CompanySettingsTab />}
+      {activeTab === 'tenants' && <TenantsPage embedded />}
       {activeTab === 'appearance' && <AppearanceSettingsTab />}
       {activeTab === 'apis' && <ApiConnectionsTab />}
       {activeTab === 'users' && <UsersRolesTab />}
       {activeTab === 'security' && <SecurityTab />}
+      {activeTab === 'updates' && <SystemUpdatesPage embedded />}
     </div>
   );
 }

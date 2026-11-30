@@ -5,7 +5,6 @@ import {
   Check,
   ChevronsUpDown,
   CreditCard,
-  DownloadCloud,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -52,11 +51,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
   {
     title: 'Plataforma',
-    items: [
-      { label: 'Empresas ISP', to: '/tenants', icon: Building2 },
-      { label: 'Configuración', to: '/settings', icon: Settings },
-      { label: 'Actualizador', to: '/settings/updates', icon: DownloadCloud },
-    ],
+    items: [{ label: 'Configuración', to: '/settings', icon: Settings }],
   },
 ];
 
@@ -278,7 +273,7 @@ export function AdminShell() {
                     onClick={() => {
                       setTenantMenuOpen(false);
                       setMobileOpen(false);
-                      navigate('/tenants');
+                      navigate('/settings?tab=tenants');
                     }}
                     className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}

@@ -27,12 +27,17 @@ const COMMANDS: CommandItem[] = [
   { label: 'Routers MikroTik y Cortes', group: 'Red', to: '/routers', icon: Network },
   { label: 'Facturación y Pagos', group: 'Finanzas', to: '/billing', icon: CreditCard },
   { label: 'Tickets de Soporte', group: 'Soporte', to: '/tickets', icon: LifeBuoy },
-  { label: 'Empresas ISP (Multi-Tenant)', group: 'Plataforma', to: '/tenants', icon: Building2 },
-  { label: 'Configuración Global y Apariencia', group: 'Sistema', to: '/settings', icon: Settings },
+  {
+    label: 'Empresas ISP (Multi-Tenant)',
+    group: 'Configuración',
+    to: '/settings?tab=tenants',
+    icon: Building2,
+  },
+  { label: 'Configuración Global y Apariencia', group: 'Configuración', to: '/settings', icon: Settings },
   {
     label: 'Actualizador desde GitHub',
-    group: 'Sistema',
-    to: '/settings/updates',
+    group: 'Configuración',
+    to: '/settings?tab=updates',
     icon: DownloadCloud,
   },
 ];
