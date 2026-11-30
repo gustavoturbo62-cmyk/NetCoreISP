@@ -24,6 +24,8 @@ const TENANT_SCOPED_MODELS = new Set([
   'Payment',
   'SupportTicket',
   'NetworkActionLog',
+  'CoverageMap',
+  'MapFeature',
 ]);
 
 /**

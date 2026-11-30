@@ -111,6 +111,8 @@ model Tenant {
   payments         Payment[]
   tickets          SupportTicket[]
   networkLogs      NetworkActionLog[]
+  coverageMaps     CoverageMap[]
+  mapFeatures      MapFeature[]
 }
 
 model TenantMember {
@@ -558,4 +560,51 @@ model NetworkActionLog {
   createdAt         DateTime         @default(now())
 
   @@index([tenantId, createdAt])
+}
+
+// ============================================================================
+// MAPS & COVERAGE (LEAFLET 2D + 3D TERRAIN)
+// ============================================================================
+
+enum MapFeatureType {
+  POINT
+  LINE
+  POLYGON
+}
+
+model CoverageMap {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  zone        String?
+  centerLat   Float        @default(-12.0464)
+  centerLng   Float        @default(-77.0428)
+  defaultZoom Int          @default(13)
+  basemap     String       @default("street") // street | satellite | dark | topo
+  features    MapFeature[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([tenantId])
+}
+
+model MapFeature {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mapId       String
+  map         CoverageMap    @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  type        MapFeatureType
+  category    String         @default("custom") // tower | nap | fiber | coverage | customer | custom
+  name        String
+  description String?
+  color       String         @default("#2563EB")
+  coordinates Json           // POINT: [lat, lng] | LINE/POLYGON: [[lat, lng], ...]
+  metrics     Json?          // { lengthMeters?: number, areaSqMeters?: number }
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([tenantId, mapId])
 }

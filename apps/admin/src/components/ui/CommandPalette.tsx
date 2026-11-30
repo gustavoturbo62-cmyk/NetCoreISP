@@ -6,6 +6,7 @@ import {
   DownloadCloud,
   LayoutDashboard,
   LifeBuoy,
+  Map,
   Network,
   Search,
   Settings,
@@ -25,6 +26,7 @@ const COMMANDS: CommandItem[] = [
   { label: 'Clientes y Abonados ISP', group: 'Operación ISP', to: '/customers', icon: Users },
   { label: 'Planes de Internet', group: 'Operación ISP', to: '/plans', icon: Wifi },
   { label: 'Routers MikroTik y Cortes', group: 'Red', to: '/routers', icon: Network },
+  { label: 'Mapas y Cobertura (2D / 3D)', group: 'Red', to: '/maps', icon: Map },
   { label: 'Facturación y Pagos', group: 'Finanzas', to: '/billing', icon: CreditCard },
   { label: 'Tickets de Soporte', group: 'Soporte', to: '/tickets', icon: LifeBuoy },
   {

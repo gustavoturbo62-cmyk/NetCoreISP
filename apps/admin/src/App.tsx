@@ -8,6 +8,8 @@ import { CustomersPage } from './features/isp/CustomersPage';
 import { PlansPage } from './features/isp/PlansPage';
 import { RoutersPage } from './features/isp/RoutersPage';
 import { TicketsPage } from './features/isp/TicketsPage';
+import { MapEditorPage } from './features/maps/MapEditorPage';
+import { MapsPage } from './features/maps/MapsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { SetupWizardPage } from './features/setup/SetupWizardPage';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
@@ -89,6 +91,8 @@ export function App() {
                   <Route path="/customers" element={<CustomersPage />} />
                   <Route path="/plans" element={<PlansPage />} />
                   <Route path="/routers" element={<RoutersPage />} />
+                  <Route path="/maps" element={<MapsPage />} />
+                  <Route path="/maps/:id" element={<MapEditorPage />} />
                   <Route path="/billing" element={<BillingPage />} />
                   <Route path="/tickets" element={<TicketsPage />} />
                   <Route path="/tenants" element={<Navigate to="/settings?tab=tenants" replace />} />

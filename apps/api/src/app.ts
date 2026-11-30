@@ -12,6 +12,7 @@ import { errorHandler } from './middlewares/errorHandler.js';
 import { maintenanceMiddleware } from './middlewares/maintenance.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { ispRouter } from './modules/isp/isp.routes.js';
+import { mapsRouter } from './modules/isp/maps.routes.js';
 import { portalRouter } from './modules/portal/portal.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
 import { setupRouter } from './modules/setup/setup.routes.js';
@@ -134,6 +135,7 @@ export function createApp() {
   app.use('/admin/api/v1/users', usersRouter);
   app.use('/admin/api/v1/roles', rolesRouter);
   app.use('/admin/api/v1/isp', ispRouter);
+  app.use('/admin/api/v1/isp/maps', mapsRouter);
   app.use('/admin/api/v1/portal', portalRouter);
   app.use('/admin/api/v1/system/updates', updatesRouter);
 
