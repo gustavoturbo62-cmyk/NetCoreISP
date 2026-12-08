@@ -113,6 +113,10 @@ model Tenant {
   networkLogs      NetworkActionLog[]
   coverageMaps     CoverageMap[]
   mapFeatures      MapFeature[]
+  channelAccounts  MessagingChannelAccount[]
+  conversations    OmnichannelConversation[]
+  messages         OmnichannelMessage[]
+  quickReplies     QuickReplyTemplate[]
 }
 
 model TenantMember {
@@ -437,6 +441,7 @@ model Customer {
   services           CustomerService[]
   invoices           Invoice[]
   tickets            SupportTicket[]
+  conversations      OmnichannelConversation[]
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
@@ -607,4 +612,137 @@ model MapFeature {
   updatedAt   DateTime       @updatedAt
 
   @@index([tenantId, mapId])
+}
+
+// ============================================================================
+// OMNICHANNEL INBOX & OCTUVIA API INTEGRATION
+// ============================================================================
+
+enum ChannelProvider {
+  WHATSAPP
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+}
+
+enum ChannelAccountStatus {
+  CONNECTED
+  DISCONNECTED
+  PENDING
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+  SNOOZED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  DOCUMENT
+  AUDIO
+  VIDEO
+  INTERACTIVE
+  TEMPLATE
+}
+
+enum MessageDeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model MessagingChannelAccount {
+  id                String                    @id @default(cuid())
+  tenantId          String
+  tenant            Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channel           ChannelProvider
+  label             String                    // Ej. "WhatsApp Ventas #1", "WhatsApp Soporte #2"
+  accountIndex      Int                       @default(1) // 1, 2, 3... para múltiples cuentas WhatsApp
+  externalAccountId String?                   // Octuvia account_id (acc_...)
+  phoneOrHandle     String?                   // +51 999..., @mi_isp_ig, etc.
+  apiBaseUrl        String                    @default("https://api.octuvia.com/v1")
+  apiKeyEnc         String?                   // Bearer octuvia_live_... cifrado AES-256-GCM
+  webhookSecretEnc  String?                   // Secreto firma webhook cifrado AES-256-GCM
+  status            ChannelAccountStatus      @default(CONNECTED)
+  isActive          Boolean                   @default(true)
+  metadata          Json?
+  conversations     OmnichannelConversation[]
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@index([tenantId, channel])
+}
+
+model OmnichannelConversation {
+  id                 String                  @id @default(cuid())
+  tenantId           String
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channelAccountId   String
+  channelAccount     MessagingChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Cascade)
+  externalConvId     String?                 // Octuvia conv_...
+  customerId         String?
+  customer           Customer?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  contactName        String
+  contactHandle      String                  // Teléfono o @usuario del canal
+  contactAvatarUrl   String?
+  status             ConversationStatus      @default(OPEN)
+  unreadCount        Int                     @default(0)
+  lastMessagePreview String?
+  lastMessageAt      DateTime                @default(now())
+  assignedToId       String?
+  messages           OmnichannelMessage[]
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@index([tenantId, lastMessageAt])
+  @@index([channelAccountId])
+}
+
+model OmnichannelMessage {
+  id                 String                  @id @default(cuid())
+  tenantId           String
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversationId     String
+  conversation       OmnichannelConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  externalMessageId  String?                 // Octuvia msg_...
+  direction          MessageDirection
+  senderName         String?
+  type               MessageType             @default(TEXT)
+  body               String                  @db.Text
+  mediaUrl           String?
+  interactivePayload Json?                   // Botones nativos, listas o parámetros de plantilla
+  replyToId          String?
+  reactions          Json                    @default("[]") // [{ emoji, by }]
+  status             MessageDeliveryStatus   @default(SENT)
+  isEdited           Boolean                 @default(false)
+  isDeleted          Boolean                 @default(false)
+  editedAt           DateTime?
+  createdAt          DateTime                @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([tenantId])
+}
+
+model QuickReplyTemplate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  shortcut  String   // Ej. "/pago", "/soporte"
+  title     String
+  body      String   @db.Text
+  buttons   Json?    // Botones nativos opcionales preconfigurados
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, shortcut])
+  @@index([tenantId])
 }

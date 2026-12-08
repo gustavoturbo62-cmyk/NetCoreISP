@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Map,
+  MessageSquare,
   Network,
   Search,
   Settings,
@@ -28,6 +29,7 @@ const COMMANDS: CommandItem[] = [
   { label: 'Routers MikroTik y Cortes', group: 'Red', to: '/routers', icon: Network },
   { label: 'Mapas y Cobertura (2D / 3D)', group: 'Red', to: '/maps', icon: Map },
   { label: 'Facturación y Pagos', group: 'Finanzas', to: '/billing', icon: CreditCard },
+  { label: 'Bandeja Omnicanal (WhatsApp, FB, IG, TikTok)', group: 'Comunicación', to: '/inbox', icon: MessageSquare },
   { label: 'Tickets de Soporte', group: 'Soporte', to: '/tickets', icon: LifeBuoy },
   {
     label: 'Empresas ISP (Multi-Tenant)',

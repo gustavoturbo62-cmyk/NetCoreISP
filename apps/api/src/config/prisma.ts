@@ -26,6 +26,10 @@ const TENANT_SCOPED_MODELS = new Set([
   'NetworkActionLog',
   'CoverageMap',
   'MapFeature',
+  'MessagingChannelAccount',
+  'OmnichannelConversation',
+  'OmnichannelMessage',
+  'QuickReplyTemplate',
 ]);
 
 /**

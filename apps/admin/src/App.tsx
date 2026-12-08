@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminShell } from './components/layout/AdminShell';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { InboxPage } from './features/inbox/InboxPage';
 import { BillingPage } from './features/isp/BillingPage';
 import { CustomersPage } from './features/isp/CustomersPage';
 import { PlansPage } from './features/isp/PlansPage';
@@ -94,6 +95,7 @@ export function App() {
                   <Route path="/maps" element={<MapsPage />} />
                   <Route path="/maps/:id" element={<MapEditorPage />} />
                   <Route path="/billing" element={<BillingPage />} />
+                  <Route path="/inbox" element={<InboxPage />} />
                   <Route path="/tickets" element={<TicketsPage />} />
                   <Route path="/tenants" element={<Navigate to="/settings?tab=tenants" replace />} />
                   <Route path="/settings" element={<SettingsPage />} />

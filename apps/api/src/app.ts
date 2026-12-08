@@ -11,6 +11,8 @@ import { prisma } from './config/prisma.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { maintenanceMiddleware } from './middlewares/maintenance.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { inboxRouter } from './modules/inbox/inbox.routes.js';
+import { octuviaWebhookRouter } from './modules/inbox/octuvia.webhook.js';
 import { ispRouter } from './modules/isp/isp.routes.js';
 import { mapsRouter } from './modules/isp/maps.routes.js';
 import { portalRouter } from './modules/portal/portal.routes.js';
@@ -136,6 +138,8 @@ export function createApp() {
   app.use('/admin/api/v1/roles', rolesRouter);
   app.use('/admin/api/v1/isp', ispRouter);
   app.use('/admin/api/v1/isp/maps', mapsRouter);
+  app.use('/admin/api/v1/inbox', inboxRouter);
+  app.use('/admin/api/v1/webhooks/octuvia', octuviaWebhookRouter);
   app.use('/admin/api/v1/portal', portalRouter);
   app.use('/admin/api/v1/system/updates', updatesRouter);
 
